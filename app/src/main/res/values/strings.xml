@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">My Notebook</string>
+    <string name="notebook">Notebook</string>
+    <string name="date_modify">Sort</string>
+    <string name="search_here">Search here...</string>
+    <string name="title">Title</string>
+    <string name="note">note.....</string>
+    <string name="save">Save</string>
+    <string name="dummy_text">Write Your note Here</string>
+</resources>

@@ -1,0 +1,259 @@
+package com.example.mynotebook.Activities
+
+import android.annotation.SuppressLint
+import android.os.Bundle
+import android.view.MenuInflater
+import android.view.MotionEvent
+import android.view.View
+import android.widget.EditText
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.PopupMenu
+import androidx.lifecycle.ViewModelProvider
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.mynotebook.Adapter.NoteAdaptor
+import com.example.mynotebook.Classes.SearchHelper
+import com.example.mynotebook.Classes.SwipeToDelete
+import com.example.mynotebook.Fragments.BottomSheetFragment
+import com.example.mynotebook.R
+import com.example.mynotebook.Repository.NoteRepository
+import com.example.mynotebook.RoomDB.NoteDatabase
+import com.example.mynotebook.ViewModel.NoteViewModel
+import com.example.mynotebook.ViewModel.NoteViewModelFactory
+import com.example.mynotebook.databinding.ActivityMainBinding
+
+class MainActivity : AppCompatActivity() {
+    private val binding by lazy {
+        ActivityMainBinding.inflate(layoutInflater)
+    }
+    private var selectedItemId: Int? = null
+    private var selectedItemId2: Int? = null
+
+    private lateinit var noteViewModel: NoteViewModel
+    private lateinit var adapter: NoteAdaptor
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(binding.root)
+
+        // Initialize the ViewModel
+        val noteDao = NoteDatabase.getDatabase(this).noteDao()
+        val repository = NoteRepository(noteDao)
+        val factory = NoteViewModelFactory(repository)
+        noteViewModel = ViewModelProvider(this, factory).get(NoteViewModel::class.java)
+
+        // Initialize the adapter
+        adapter = NoteAdaptor(this, listOf())
+
+        // Set up the Toolbar
+        val toolbar = binding.toolbar.customToolbar
+        setSupportActionBar(toolbar)
+
+        // Initialize SearchHelper
+        SearchHelper(binding.toolbar.edtSearchHere, adapter)
+
+        // Handle Search Icon
+        binding.toolbar.searchIcon.setOnClickListener {
+            handleSearchIcon()
+        }
+
+        // Handle Grid/List Toggle Click
+        binding.toolbar.gridToggle.setOnClickListener {
+            showLayoutOptions()
+        }
+
+        // Handle Sorting by Title/Created/Modify Date
+        binding.toolbar.dateModify.setOnClickListener {
+            showSortingOptions()
+        }
+
+        // Handle Add Button Action
+        binding.btnAdd.setOnClickListener {
+            val bottomSheet = BottomSheetFragment()
+            bottomSheet.show(supportFragmentManager, bottomSheet.tag)
+
+        }
+
+        // Handle drawable clicks on EditText
+        /*binding.toolbar.edtSearchHere.setOnTouchListener { v, event ->
+            val editText = v as EditText
+            if (event.action == MotionEvent.ACTION_UP) {
+                if (event.rawX >= (editText.right - editText.compoundDrawables[2].bounds.width())) {
+                    editText.text.clear()
+                    return@setOnTouchListener true
+                }
+                if (event.rawX <= (editText.left + editText.compoundDrawables[0].bounds.width())) {
+                    backPress()
+                    observeNotes()
+                    return@setOnTouchListener true
+                }
+            }
+            false
+        }*/
+
+        // Observe data from ViewModel
+        observeNotes()
+
+        // Initialize RecyclerView
+        setupRecyclerView()
+    }
+
+    private fun observeNotes() {
+        noteViewModel.allNotes.observe(this) { notes ->
+            adapter.updateNote(notes)
+            if (notes.isEmpty()) {
+                binding.bgIcon.visibility = View.VISIBLE
+            } else {
+                binding.bgIcon.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun setupRecyclerView() {
+        binding.bgIcon.visibility = View.GONE
+        binding.recView.layoutManager = LinearLayoutManager(this)
+        binding.recView.adapter = adapter
+
+        val swipeHandler = SwipeToDelete(noteViewModel, adapter, this)
+        val itemTouchHelper = ItemTouchHelper(swipeHandler)
+        itemTouchHelper.attachToRecyclerView(binding.recView)
+    }
+
+    private fun handleSearchIcon() {
+        binding.toolbar.dateModify.visibility = View.GONE
+        binding.toolbar.gridToggle.visibility = View.GONE
+        binding.toolbar.notebookTitle.visibility = View.GONE
+        binding.toolbar.searchIcon.visibility = View.GONE
+        binding.toolbar.edtSearchHere.visibility = View.VISIBLE
+    }
+
+    private fun backPress() {
+        binding.toolbar.dateModify.visibility = View.VISIBLE
+        binding.toolbar.gridToggle.visibility = View.VISIBLE
+        binding.toolbar.notebookTitle.visibility = View.VISIBLE
+        binding.toolbar.edtSearchHere.visibility = View.GONE
+        binding.toolbar.searchIcon.visibility = View.VISIBLE
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    private fun showLayoutOptions() {
+        val popupMenu = PopupMenu(this, binding.toolbar.gridToggle)
+        val inflater: MenuInflater = popupMenu.menuInflater
+        inflater.inflate(R.menu.layout_options, popupMenu.menu)
+
+        selectedItemId?.let {
+            popupMenu.menu.findItem(it).isChecked = true
+        }
+
+        popupMenu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.list_view -> {
+                    binding.toolbar.gridToggle.text = item.title
+                    selectedItemId = item.itemId
+
+                    binding.recView.layoutManager = LinearLayoutManager(this)
+                    binding.recView.adapter?.notifyDataSetChanged()
+                    true
+                }
+
+                R.id.grid_view -> {
+                    binding.toolbar.gridToggle.text = item.title
+                    selectedItemId = item.itemId
+
+                    binding.recView.layoutManager = GridLayoutManager(this, 2)
+                    binding.recView.adapter?.notifyDataSetChanged()
+                    true
+                }
+
+                else -> false
+            }
+        }
+        popupMenu.show()
+    }
+
+    private fun showSortingOptions() {
+        val popupMenu = PopupMenu(this, binding.toolbar.dateModify)
+        val inflater: MenuInflater = popupMenu.menuInflater
+        inflater.inflate(R.menu.sorting_menu, popupMenu.menu)
+
+        selectedItemId2?.let {
+            popupMenu.menu.findItem(it).isChecked = true
+        }
+
+        popupMenu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.title_sort -> {
+                    selectedItemId2 = item.itemId
+                    binding.toolbar.dateModify.text = item.title
+                    true
+                }
+
+                R.id.created_date_sort -> {
+                    // Handle Created Date sort selection
+                    binding.toolbar.dateModify.text = item.title
+                    selectedItemId2 = item.itemId
+                    true
+                }
+
+                R.id.modify_date_sort -> {
+                    // Handle Modify Date sort selection
+                    binding.toolbar.dateModify.text = item.title
+                    selectedItemId2 = item.itemId
+                    true
+                }
+
+                else -> false
+            }
+        }
+        popupMenu.show()
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   /*  override fun onBackPressed() {
+         super.onBackPressed()
+         if (isSearchActive) {
+             restorePreviousState()
+         } else {
+             handleSearchIcon()
+         }
+     }
+
+    private fun handleSearchIcon() {
+        binding.toolbar.noteSorting.visibility = View.GONE
+        binding.toolbar.layoutToggle.visibility = View.GONE
+        binding.toolbar.notebookTitle.visibility = View.GONE
+        //   binding.toolbar.searchIcon.visibility = View.GONE
+        searchView.visibility = View.VISIBLE
+        searchView.requestFocus()
+        isSearchActive = true
+    }
+
+    private fun restorePreviousState() {
+        binding.toolbar.noteSorting.visibility = View.VISIBLE
+        binding.toolbar.layoutToggle.visibility = View.VISIBLE
+        binding.toolbar.notebookTitle.visibility = View.VISIBLE
+        // binding.toolbar.searchIcon.visibility = View.VISIBLE
+        binding.toolbar.searchView.visibility = View.GONE
+        isSearchActive = false
+    }*/
